@@ -1,0 +1,9 @@
+name = "duck-researchvision"
+main = "worker.js"
+compatibility_date = "2026-11-28"
+workers_dev = true
+
+[[ratelimits]]
+name = "RESEARCH_RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
