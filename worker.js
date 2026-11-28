@@ -8,7 +8,9 @@ if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors}
 if(request.method==='POST'&&new URL(request.url).pathname==='/paper'){
 try{const {pmcid}=await request.json();if(!/^PMC\d{1,12}$/.test(pmcid))return reply({error:{message:'Invalid PMC identifier'}},400);
 if(env.RESEARCH_RATE_LIMITER){const {success}=await env.RESEARCH_RATE_LIMITER.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});if(!success)return reply({error:{message:'Too many requests'}},429);}
-const id=pmcid.slice(3);const res=await fetch('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id='+id+'&retmode=xml',{signal:AbortSignal.timeout(25000)});if(!res.ok)return reply({error:{message:'Full text unavailable'}},404);const xml=await res.text();if(xml.length>8000000)return reply({error:{message:'Article too large'}},413);return reply({xml});}catch{return reply({error:{message:'Full text unavailable'}},502)}}
+const id=pmcid.slice(3);
+const urls=['https://www.ebi.ac.uk/europepmc/webservices/rest/'+pmcid+'/fullTextXML','https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id='+id+'&retmode=xml','https://pmc.ncbi.nlm.nih.gov/api/oai/v1/mh/?verb=GetRecord&identifier=oai:pubmedcentral.nih.gov:'+id+'&metadataPrefix=pmc'];
+let xml;try{xml=await Promise.any(urls.map(async url=>{const res=await fetch(url,{signal:AbortSignal.timeout(18000),headers:{Accept:'application/xml,text/xml,*/*'}});if(!res.ok)throw Error(String(res.status));const t=await res.text();if(t.length>8000000||!/<body(?:\s|>)/i.test(t)||!/<article(?:\s|>)/i.test(t))throw Error('No article body');return t}))}catch{return reply({error:{message:'Full text unavailable from all article services'}},404)}return reply({xml});}catch{return reply({error:{message:'Full text unavailable'}},502)}}
 if(request.method!=='POST'||new URL(request.url).pathname!=='/explain')return reply({error:{message:'Not found'}},404);
 if(!env.OPENROUTER_API_KEY)return reply({error:{message:'Server AI secret not configured'}},503);
 try{
