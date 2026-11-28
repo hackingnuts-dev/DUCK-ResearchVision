@@ -14,7 +14,7 @@ if(!env.OPENROUTER_API_KEY)return reply({error:{message:'Server AI secret not co
 try{
 const raw=await request.text();if(raw.length>100000)return reply({error:{message:'Request too large'}},413);
 const body=JSON.parse(raw);if(!MODELS.has(body.model)||!Array.isArray(body.messages)||body.messages.length!==2)return reply({error:{message:'Invalid research request'}},400);
-const input=JSON.parse(body.messages[1].content);if(!/^\d{1,12}$/.test(String(input.pmid))||!Array.isArray(input.sections)||input.sections.length>150||input.sections.some(s=>typeof s.text!=='string'||typeof s.name!=='string'))return reply({error:{message:'Invalid paper data'}},400);
+const input=JSON.parse(body.messages[1].content);if(!/^(?:\d{1,12}|PMC\d{1,12})$/.test(String(input.pmid))||!Array.isArray(input.sections)||input.sections.length>150||input.sections.some(s=>typeof s.text!=='string'||typeof s.name!=='string'))return reply({error:{message:'Invalid paper data'}},400);
 const style=['simple','visual','detail'].includes(input.style)?input.style:'simple';const clean={pmid:String(input.pmid),title:String(input.title||'').slice(0,500),sections:input.sections.map(s=>({name:s.name,text:s.text})),style};
 if(input.sections.reduce((n,s)=>n+s.text.length,0)>23000)return reply({error:{message:'Source batch too large'}},413);
 const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(clean)));const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');const cacheKey=new Request(new URL('/lesson-cache/v7/'+hash,request.url),{method:'GET'});let hit;try{hit=await caches.default.match(cacheKey)}catch{}if(hit)return reply(await hit.json());
