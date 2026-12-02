@@ -14,6 +14,7 @@
   const waves = [];
   const particles = [];
   const bolts = [];
+  const brainSignals = [];
   let nodes = [];
   let connections = [];
   let width, height, tick, cycle, lastMove = 0, lastX = -100, lastY = -100;
@@ -47,8 +48,8 @@
 
   function ring(x, y, now, powerful = false) {
     if (waves.length >= 16) waves.shift();
-    waves.push({x, y, at: now, life: powerful ? 1150 : 650,
-      radius: powerful ? Math.hypot(width, height) : 105, powerful});
+    waves.push({x, y, at: now, life: powerful ? 1150 : 820,
+      radius: powerful ? Math.hypot(width, height) : 142, powerful});
   }
 
   function spark(x, y, now, count, speed) {
@@ -61,8 +62,7 @@
     }
   }
 
-  function bolt(from, to, now, life) {
-    if (bolts.length >= 22) bolts.shift();
+  function signalPath(from, to) {
     const points = [from];
     for (let index = 1; index < 11; index++) {
       const fraction = index / 11;
@@ -71,7 +71,44 @@
         y: from.y + (to.y - from.y) * fraction - sway});
     }
     points.push(to);
-    bolts.push({points, at: now, life});
+    return points;
+  }
+
+  function bolt(from, to, now, life) {
+    if (bolts.length >= 22) bolts.shift();
+    bolts.push({points: signalPath(from, to), at: now, life});
+  }
+
+  function chargeBrain() {
+    stage.classList.remove('neural-hit');
+    void stage.offsetWidth;
+    stage.classList.add('neural-hit');
+    clearTimeout(chargeTimer);
+    chargeTimer = setTimeout(() => stage.classList.remove('neural-hit'), 880);
+  }
+
+  function dispatchBrainSignal(origin, now) {
+    const art = stage.querySelector('.brain-art');
+    const brain = (art.getBoundingClientRect().height ? art : stage).getBoundingClientRect();
+    const target = {
+      x: clamp(brain.left + brain.width / 2, 8, width - 8),
+      y: clamp(brain.top + brain.height / 2, 8, height - 8),
+    };
+    if (brainSignals.length >= 5) brainSignals.shift();
+    brainSignals.push({
+      points: signalPath(origin, target),
+      target,
+      at: now,
+      life: clamp(distance(origin, target) * .96, 380, 850),
+      arrivalSpread: clamp(brain.width * .47, 65, 170),
+    });
+  }
+
+  function pointOnSignal(points, fraction) {
+    const step = clamp(fraction, 0, 1) * (points.length - 1);
+    const index = Math.min(Math.floor(step), points.length - 2);
+    const from = points[index], to = points[index + 1], part = step - index;
+    return {x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part};
   }
 
   function strike(target) {
@@ -81,7 +118,7 @@
       y: clamp(box.top + box.height / 2, 0, height)};
     const now = performance.now();
     ring(origin.x, origin.y, now, true);
-    spark(origin.x, origin.y, now, 42, 205);
+    spark(origin.x, origin.y, now, 48, 240);
     const distributed = [
       {x: width * .14, y: height * .2}, {x: width * .84, y: height * .24},
       {x: width * .14, y: height * .78}, {x: width * .84, y: height * .75},
@@ -90,32 +127,21 @@
       bolt(origin, node, now, 280 + Math.random() * 210);
       spark(node.x, node.y, now, 12, 115);
     }
-    const brain = stage.querySelector('.brain-art').getBoundingClientRect();
-    if (brain.height && brain.bottom > 0 && brain.top < height && !document.fullscreenElement) {
-      const center = {x: brain.left + brain.width / 2, y: brain.top + brain.height / 2};
-      bolt(origin, center, now, 560);
-      spark(center.x, center.y, now, 28, brain.width * .47);
-      ring(center.x, center.y, now);
-    }
-    stage.classList.remove('neural-hit');
-    void stage.offsetWidth;
-    stage.classList.add('neural-hit');
-    clearTimeout(chargeTimer);
-    chargeTimer = setTimeout(() => stage.classList.remove('neural-hit'), 880);
+    dispatchBrainSignal(origin, now);
   }
 
   function tracePointer(event) {
     if (!tick || event.pointerType === 'touch') return;
     const now = performance.now();
     const point = {x: event.clientX, y: event.clientY};
-    if (now - lastMove < 48 || Math.hypot(point.x - lastX, point.y - lastY) < 16) return;
+    if (now - lastMove < 50 || Math.hypot(point.x - lastX, point.y - lastY) < 16) return;
     lastMove = now;
     lastX = point.x;
     lastY = point.y;
     ring(point.x, point.y, now);
-    spark(point.x, point.y, now, 4, 52);
+    spark(point.x, point.y, now, 6, 72);
     const nearest = nodes.reduce((best, node) => distance(node, point) < distance(best, point) ? node : best);
-    if (distance(nearest, point) < 150) bolt(point, nearest, now, 195);
+    if (distance(nearest, point) < 150) bolt(point, nearest, now, 270);
   }
 
   function paint(now) {
@@ -169,17 +195,67 @@
         else if (age >= 0) draw(item, age);
       }
     }
-    drawLive(waves, (wave, age) => {
-      foreground.strokeStyle = color(hue + 20, (1 - age) * (wave.powerful ? .52 : .32));
-      foreground.lineWidth = wave.powerful ? 1.25 : .85;
+    for (let index = brainSignals.length - 1; index >= 0; index--) {
+      const signal = brainSignals[index];
+      const progress = Math.min(1, (now - signal.at) / signal.life);
+      if (progress >= 1) {
+        brainSignals.splice(index, 1);
+        chargeBrain();
+        spark(signal.target.x, signal.target.y, now, 35, signal.arrivalSpread);
+        ring(signal.target.x, signal.target.y, now);
+        continue;
+      }
+      if (progress < 0) continue;
+      const head = pointOnSignal(signal.points, progress);
+      const tail = Math.max(0, progress - .38);
+      const start = pointOnSignal(signal.points, tail);
       foreground.beginPath();
-      foreground.arc(wave.x, wave.y, 4 + age * wave.radius, 0, Math.PI * 2);
+      foreground.moveTo(start.x, start.y);
+      for (let point = 1; point < signal.points.length - 1; point++) {
+        const portion = point / (signal.points.length - 1);
+        if (portion > tail && portion < progress) {
+          foreground.lineTo(signal.points[point].x, signal.points[point].y);
+        }
+      }
+      foreground.lineTo(head.x, head.y);
+      foreground.lineJoin = 'round';
+      foreground.lineCap = 'round';
+      foreground.lineWidth = 12;
+      foreground.strokeStyle = color(hue + 26, .22);
       foreground.stroke();
+      foreground.lineWidth = 5;
+      foreground.strokeStyle = color(hue + 19, .86, 68);
+      foreground.stroke();
+      foreground.lineWidth = 2;
+      foreground.strokeStyle = '#f3ffff';
+      foreground.stroke();
+      foreground.beginPath();
+      foreground.arc(head.x, head.y, 5, 0, Math.PI * 2);
+      foreground.fillStyle = '#f3ffff';
+      foreground.fill();
+    }
+    drawLive(waves, (wave, age) => {
+      const fade = (1 - age) ** 1.6;
+      foreground.beginPath();
+      foreground.arc(wave.x, wave.y, 5 + age * wave.radius, 0, Math.PI * 2);
+      foreground.lineWidth = wave.powerful ? 8 : 5;
+      foreground.strokeStyle = color(hue + 20, fade * .2);
+      foreground.stroke();
+      foreground.lineWidth = wave.powerful ? 2.8 : 2.1;
+      foreground.strokeStyle = color(hue + 20, fade * .84, 78);
+      foreground.stroke();
+      if (!wave.powerful) {
+        foreground.beginPath();
+        foreground.arc(wave.x, wave.y, 4 + age * wave.radius * .7, 0, Math.PI * 2);
+        foreground.lineWidth = 1.1;
+        foreground.strokeStyle = color(hue + 46, fade * .5, 82);
+        foreground.stroke();
+      }
     });
     drawLive(bolts, (signal, age) => {
       const [start, ...points] = signal.points;
-      foreground.strokeStyle = color(hue + 27, (1 - age) * .72, 83);
-      foreground.lineWidth = 1.25;
+      foreground.strokeStyle = color(hue + 27, (1 - age) * .90, 84);
+      foreground.lineWidth = 1.8;
       foreground.beginPath();
       foreground.moveTo(start.x, start.y);
       for (const point of points) foreground.lineTo(point.x, point.y);
@@ -189,7 +265,7 @@
       const spread = 1 - (1 - age) ** 2;
       const tail = Math.max(0, spread - .045);
       foreground.strokeStyle = color(hue + 42, (1 - age) * .93, 83);
-      foreground.lineWidth = 1.55;
+      foreground.lineWidth = 2.4;
       foreground.beginPath();
       foreground.moveTo(particle.x + particle.dx * tail, particle.y + particle.dy * tail);
       foreground.lineTo(particle.x + particle.dx * spread, particle.y + particle.dy * spread);
@@ -206,7 +282,9 @@
   function syncMotion() {
     cancelAnimationFrame(tick);
     tick = 0;
-    waves.length = particles.length = bolts.length = 0;
+    waves.length = particles.length = bolts.length = brainSignals.length = 0;
+    clearTimeout(chargeTimer);
+    stage.classList.remove('neural-hit');
     root.classList.toggle('neural-effects-ready', !preference.matches);
     if (preference.matches) {
       field.remove();

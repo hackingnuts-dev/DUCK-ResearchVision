@@ -91,7 +91,7 @@ html.neural-effects-ready{animation:heroNeuralCycle 4s linear infinite}
     hsl(calc(194deg + var(--neural-hue)) 82% 55% / .21),transparent 62%);
 }
 .brain-stage.neural-hit .brain-art{animation:brainCharge .85s ease-out}
-@keyframes brainCharge{35%{filter:hue-rotate(var(--neural-hue)) brightness(1.34) drop-shadow(0 0 13px #a6b8ff)}}
+@keyframes brainCharge{35%{filter:hue-rotate(var(--neural-hue)) brightness(1.49) drop-shadow(0 0 19px #a6b8ff)}}
 @media(prefers-reduced-motion:reduce){
   html.neural-effects-ready,.brain-stage.neural-hit .brain-art{animation:none}
   .neural-field,.neural-sparks{display:none}
@@ -189,21 +189,24 @@ function speak(){
   const takeaway=spokenSentence(String(scene.takeaway||'').replace(/^(?:here is what to remember|remember)[:,]?\s*/i,''));
   const example=spokenSentence(String(scene.example||'').replace(/^(?:for example|example)[:,]?\s*/i,''));
   const segments=[
-    spokenSentence(scene.title),
-    explanation,
-    takeaway && "Here’s what to remember. "+takeaway,
-    example && ("For example. "+example+(takeaway?" This illustrates the main idea. "+takeaway:"")),
-  ].filter(Boolean);
+    {text:spokenSentence(scene.title),rate:.90,pause:520},
+    {text:explanation,rate:.96,pause:540},
+    {text:takeaway&&"Here’s what to remember.",rate:.83,pause:360},
+    {text:takeaway,rate:.81,pause:680},
+    {text:example&&"Let’s walk through an example.",rate:.86,pause:350},
+    {text:example,rate:.82,pause:700},
+  ].filter(segment=>segment.text);
   function next(index){
     if(!playing||token!==run)return;
     if(index===segments.length){
       if(pos+1<scenes.length){show(pos+1);speak()}else stop();
       return;
     }
-    const utterance=new SpeechSynthesisUtterance(segments[index]);
+    const {text,rate,pause}=segments[index];
+    const utterance=new SpeechSynthesisUtterance(text);
     utterance.lang='en-US';
-    utterance.rate=index===0?.88:.94;
-    utterance.onend=()=>setTimeout(()=>next(index+1),index===0?420:300);
+    utterance.rate=rate;
+    utterance.onend=()=>setTimeout(()=>next(index+1),pause);
     utterance.onerror=()=>{if(token===run)stop()};
     speechSynthesis.speak(utterance);
   }
@@ -413,5 +416,5 @@ if (brainImg.complete) {
   else if (brainImg.currentSrc) recoverBrainArtwork();
 }
 </script>
-<script src="neural-effects.js" defer></script>
+<script src="neural-effects.js?v=2" defer></script>
 </html>
