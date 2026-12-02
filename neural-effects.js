@@ -16,7 +16,9 @@
   const bolts = [];
   const brainSignals = [];
   const bandRipples = [];
-  const bandStrokes = [[21, .11], [9, .22], [2, .76]];
+  const pointerTrail = [];
+  let lastPointerRing = -Infinity;
+  const bandStrokes = [[34, .08], [13, .16], [3, .44], [1, .80]];
   const cursor = {x: 0, y: 0, targetX: 0, targetY: 0, presence: 0, active: false};
   let previousFrame;
   let nodes = [];
@@ -88,7 +90,7 @@
     void stage.offsetWidth;
     stage.classList.add('neural-hit');
     clearTimeout(chargeTimer);
-    chargeTimer = setTimeout(() => stage.classList.remove('neural-hit'), 880);
+    chargeTimer = setTimeout(() => stage.classList.remove('neural-hit'), 1120);
   }
 
   function dispatchBrainSignal(origin, now) {
@@ -122,14 +124,13 @@
       y: clamp(box.top + box.height / 2, 0, height)};
     const now = performance.now();
     ring(origin.x, origin.y, now, true);
-    spark(origin.x, origin.y, now, 48, 240);
+    spark(origin.x, origin.y, now, 40, 215);
     const distributed = [
       {x: width * .14, y: height * .2}, {x: width * .84, y: height * .24},
       {x: width * .14, y: height * .78}, {x: width * .84, y: height * .75},
     ];
     for (const node of distributed) {
-      bolt(origin, node, now, 280 + Math.random() * 210);
-      spark(node.x, node.y, now, 12, 115);
+      spark(node.x, node.y, now, 11, 115);
     }
     dispatchBrainSignal(origin, now);
   }
@@ -159,8 +160,9 @@
     const amplitude = clamp(height * .12, 38, 105);
     const palette = background.createLinearGradient(0, height * .15, width, height * .85);
     palette.addColorStop(0, color(hue, .14, 65));
-    palette.addColorStop(.38, color(hue + 24, .62, 77));
-    palette.addColorStop(.68, color(hue + 60, .53, 76));
+    palette.addColorStop(.28, color(hue + 19, .68, 78));
+    palette.addColorStop(.53, color(hue + 40, .84, 88));
+    palette.addColorStop(.72, color(hue + 69, .57, 75));
     palette.addColorStop(1, color(hue + 88, .13, 67));
 
     const reach = Math.hypot(width, height) * .78;
@@ -221,10 +223,35 @@
     lastMove = now;
     lastX = point.x;
     lastY = point.y;
+    if (pointerTrail.length >= 24) pointerTrail.shift();
+    pointerTrail.push({...point, at: now});
+    if (now - lastPointerRing < 190) return;
+    lastPointerRing = now;
     ring(point.x, point.y, now);
-    spark(point.x, point.y, now, 6, 72);
+    spark(point.x, point.y, now, 3, 64);
     const nearest = nodes.reduce((best, node) => distance(node, point) < distance(best, point) ? node : best);
     if (distance(nearest, point) < 150) bolt(point, nearest, now, 270);
+  }
+
+  function drawPointerTrail(now, hue) {
+    while (pointerTrail.length && now - pointerTrail[0].at > 510) pointerTrail.shift();
+    foreground.save();
+    foreground.lineCap = 'round';
+    for (let index = 1; index < pointerTrail.length; index++) {
+      const from = pointerTrail[index - 1], to = pointerTrail[index];
+      if (to.at - from.at > 170 || distance(from, to) > width / 3) continue;
+      const glow = (1 - (now - to.at) / 510) ** 2;
+      foreground.beginPath();
+      foreground.moveTo(from.x, from.y);
+      foreground.lineTo(to.x, to.y);
+      foreground.strokeStyle = color(hue + 28, glow * .17);
+      foreground.lineWidth = 13 * glow + 1;
+      foreground.stroke();
+      foreground.strokeStyle = color(hue + 50, glow * .84, 86);
+      foreground.lineWidth = 2.4 * glow + .5;
+      foreground.stroke();
+    }
+    foreground.restore();
   }
 
   function paint(now) {
@@ -235,6 +262,7 @@
     background.clearRect(0, 0, width, height);
     foreground.clearRect(0, 0, width, height);
     drawBands(now, phase, hue);
+    drawPointerTrail(now, hue);
 
     for (const node of nodes) {
       node.px = node.x + Math.sin(now / 1600 + node.phase) * 6;
@@ -285,7 +313,7 @@
       if (progress >= 1) {
         brainSignals.splice(index, 1);
         chargeBrain();
-        spark(signal.target.x, signal.target.y, now, 35, signal.arrivalSpread);
+        spark(signal.target.x, signal.target.y, now, 48, signal.arrivalSpread);
         ring(signal.target.x, signal.target.y, now);
         continue;
       }
@@ -367,7 +395,8 @@
     cancelAnimationFrame(tick);
     tick = 0;
     waves.length = particles.length = bolts.length = brainSignals.length = 0;
-    bandRipples.length = 0;
+    bandRipples.length = pointerTrail.length = 0;
+    lastPointerRing = -Infinity;
     cursor.active = false;
     cursor.presence = 0;
     previousFrame = undefined;

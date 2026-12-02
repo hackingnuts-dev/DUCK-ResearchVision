@@ -105,10 +105,16 @@ html.neural-effects-ready{animation:heroNeuralCycle 4s linear infinite}
     hsl(calc(194deg + var(--neural-hue)) 82% 55% / .26),transparent 62%),
     radial-gradient(ellipse at 78% 29%,hsl(calc(258deg + var(--neural-hue)) 83% 58% / .18),transparent 58%);
 }
-.brain-stage.neural-hit .brain-art{animation:brainCharge .85s ease-out}
+.brain-stage.neural-hit .brain-art{animation:brainCharge 1.1s ease-out}
+.brain-stage.neural-hit::before{animation:synapseBloom 1.1s ease-out}
+@keyframes synapseBloom{
+  0%{opacity:.22;transform:scale(.72)}
+  26%{opacity:1;transform:scale(1.12);background:radial-gradient(ellipse,#9ddfff65,transparent 68%)}
+  100%{opacity:.22;transform:scale(1.3)}
+}
 @keyframes brainCharge{35%{filter:hue-rotate(var(--neural-hue)) brightness(1.49) drop-shadow(0 0 19px #a6b8ff)}}
 @media(prefers-reduced-motion:reduce){
-  html.neural-effects-ready,.brain-stage.neural-hit .brain-art{animation:none}
+  html.neural-effects-ready,.brain-stage.neural-hit .brain-art,.brain-stage.neural-hit::before{animation:none}
   .neural-field,.neural-sparks{display:none}
 }
 
@@ -197,19 +203,18 @@ function spokenSentence(text){
   const clean=String(text||'').replace(/[*_`#]/g,'').replace(/\s+/g,' ').trim();
   return clean && (/[.!?…]$/.test(clean)?clean:clean+'.');
 }
-function speak(){
+function speak(introduction=false){
   const token=++run, scene=scenes[pos];
   if(!scene){stop();return}
+  const title=spokenSentence(scene.title);
   const explanation=spokenSentence(scene.explanation);
-  const takeaway=spokenSentence(String(scene.takeaway||'').replace(/^(?:here is what to remember|remember)[:,]?\s*/i,''));
-  const example=spokenSentence(String(scene.example||'').replace(/^(?:for example|example)[:,]?\s*/i,''));
+  const takeaway=spokenSentence(String(scene.takeaway||'').replace(/^(?:here[’']s what to remember|here is what to remember|remember)\b[:,]?\s*/i,''));
+  const example=spokenSentence(String(scene.example||'').replace(/^(?:as an example|for example|example)\b[:,]?\s*/i,''));
+  const lead=introduction?'Okay. Let’s walk through this together.':'Let’s turn to the next idea.';
   const segments=[
-    {text:spokenSentence(scene.title),rate:.90,pause:520},
-    {text:explanation,rate:.96,pause:540},
-    {text:takeaway&&"Here’s what to remember.",rate:.83,pause:360},
-    {text:takeaway,rate:.81,pause:680},
-    {text:example&&"Let’s walk through an example.",rate:.86,pause:350},
-    {text:example,rate:.82,pause:700},
+    {text:title&&[lead,title,explanation].filter(Boolean).join(' '),rate:.92,pause:540},
+    {text:takeaway&&"Before we move on, here’s what to remember. "+takeaway,rate:.83,pause:650},
+    {text:example&&"Let’s make that concrete. Here is an example. "+example,rate:.83,pause:720},
   ].filter(segment=>segment.text);
   function next(index){
     if(!playing||token!==run)return;
@@ -227,7 +232,7 @@ function speak(){
   }
   next(0);
 }
-$('play').onclick=()=>{if(playing)stop();else{playing=true;$('play').setAttribute('aria-pressed','true');$('play').textContent='Stop narration';speak()}};
+$('play').onclick=()=>{if(playing)stop();else{playing=true;$('play').setAttribute('aria-pressed','true');$('play').textContent='Stop narration';speak(true)}};
 $('prev').onclick=()=>{stop();show(pos-1)};$('next').onclick=()=>{stop();show(pos+1)};$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('player').requestFullscreen();
 let earlyAbstract=null;
 function hidePaperPreview(){
@@ -431,6 +436,6 @@ if (brainImg.complete) {
   else if (brainImg.currentSrc) recoverBrainArtwork();
 }
 </script>
-<script src="neural-effects.js?v=3" defer></script>
+<script src="neural-effects.js?v=4" defer></script>
 <script src="neural-audio.js?v=2" defer></script>
 </html>
