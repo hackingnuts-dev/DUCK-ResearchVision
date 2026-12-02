@@ -81,9 +81,22 @@ button{transition:filter .2s,box-shadow .2s,transform .15s}button:active:not(:di
   background:linear-gradient(96deg,#9eeeff,#d4cbff 58%,#ffb6e9);
   background-clip:text;color:transparent;
 }
-.hero[data-brain-state="animated"]{
-  animation:heroNeuralCycle var(--neural-loop) linear infinite;
+html.neural-effects-ready{animation:heroNeuralCycle 4s linear infinite}
+.neural-field,.neural-sparks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.neural-field{z-index:1}
+.neural-sparks{z-index:1000}
+.aurora::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at clamp(5%,var(--neural-sweep),95%) 68%,
+    hsl(calc(194deg + var(--neural-hue)) 82% 55% / .21),transparent 62%);
 }
+.brain-stage.neural-hit .brain-art{animation:brainCharge .85s ease-out}
+@keyframes brainCharge{35%{filter:hue-rotate(var(--neural-hue)) brightness(1.34) drop-shadow(0 0 13px #a6b8ff)}}
+@media(prefers-reduced-motion:reduce){
+  html.neural-effects-ready,.brain-stage.neural-hit .brain-art{animation:none}
+  .neural-field,.neural-sparks{display:none}
+}
+
 .hero[data-brain-state="animated"] .brain-art{filter:hue-rotate(var(--neural-hue))}
 .hero[data-brain-state="animated"] .hero-copy :is(.brand,.eyebrow,h1 span,p){
   --signal:hsl(calc(198deg + var(--neural-hue)) 100% 80%);
@@ -399,4 +412,6 @@ if (brainImg.complete) {
   if (brainImg.naturalWidth) showBrainArtwork();
   else if (brainImg.currentSrc) recoverBrainArtwork();
 }
-</script></html>
+</script>
+<script src="neural-effects.js" defer></script>
+</html>
