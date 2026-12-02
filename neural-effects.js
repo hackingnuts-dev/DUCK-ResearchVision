@@ -14,6 +14,7 @@
   const particles = [];
   const bolts = [];
   const brainSignals = [];
+  let signalId = 0;
   const pointerTrail = [];
   let lastPointerRing = -Infinity;
   let nodes = [];
@@ -99,14 +100,26 @@
       x: clamp(brain.left + brain.width / 2, 8, width - 8),
       y: clamp(brain.top + brain.height / 2, 8, height - 8),
     };
-    if (brainSignals.length >= 5) brainSignals.shift();
-    brainSignals.push({
+    if (brainSignals.length >= 5) publishSignal('cancel', brainSignals.shift());
+    const signal = {
+      id: ++signalId,
+      origin,
       points: signalPath(origin, target),
       target,
       at: now,
       life: clamp(distance(origin, target) * .96, 380, 850),
       arrivalSpread: clamp(brain.width * .47, 65, 170),
-    });
+    };
+    brainSignals.push(signal);
+    publishSignal('depart', signal);
+  }
+
+  function publishSignal(phase, signal) {
+    const {id, at, life, origin, target} = signal;
+    const pan = point => clamp(point.x / width * 2 - 1, -.85, .85);
+    document.dispatchEvent(new CustomEvent('researchvision:pulse', {
+      detail: {phase, id, at, life, from: pan(origin), to: pan(target)}
+    }));
   }
 
   function pointOnSignal(points, fraction) {
@@ -249,6 +262,7 @@
       if (progress >= 1) {
         brainSignals.splice(index, 1);
         chargeBrain();
+        publishSignal('arrive', signal);
         spark(signal.target.x, signal.target.y, now, 48, signal.arrivalSpread);
         excite(signal.target, now, true);
         continue;
@@ -312,6 +326,7 @@
   function syncMotion() {
     cancelAnimationFrame(tick);
     tick = 0;
+    for (const signal of brainSignals) publishSignal('cancel', signal);
     particles.length = bolts.length = brainSignals.length = 0;
     pointerTrail.length = 0;
     lastPointerRing = -Infinity;
