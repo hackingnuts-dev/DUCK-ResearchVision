@@ -36,7 +36,7 @@
   }
 
   function sound(kind, strength = 1) {
-    if (!enabled || context?.state !== 'running') return;
+    if (!enabled || context?.state !== 'running' || document.documentElement.classList.contains('reading-mode')) return;
     if (document.getElementById('play').getAttribute('aria-pressed') === 'true' || window.speechSynthesis?.speaking) {
       return;
     }

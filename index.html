@@ -29,14 +29,6 @@ body{background:#0a1026}.aurora{background:radial-gradient(ellipse at 12% 4%,#16
 
 /* Motion system: opt-in enhancements; normal document flow remains usable. */
 :root{--motion-ease:cubic-bezier(.2,.75,.25,1)}
-.aurora::after{
-  content:"";position:absolute;inset:-22%;pointer-events:none;
-  background:
-    radial-gradient(ellipse 76% 45% at 34% 104%,transparent 66%,#66f0ec14 73%,#77d9f52c 77%,#71b9ff10 81%,transparent 90%),
-    radial-gradient(ellipse 68% 48% at 58% -13%,transparent 64%,#9c91ff1c 72%,#b1a9ff2c 76%,#e4aaff10 83%,transparent 93%);
-  transform:translate3d(-2%,-1%,0) rotate(-11deg);
-}
-.neural-effects-ready .aurora::after{opacity:.28}
 .search-glass{background:linear-gradient(130deg,#263b62e8,#26203ce8);border:1px solid #d1cfff30;box-shadow:0 16px 50px #03091e66,inset 0 1px 0 #ffffff18}
 @supports(backdrop-filter:blur(8px)){.search-glass{backdrop-filter:blur(8px)}}
 .motion-enabled [data-reveal]{opacity:0;transform:translateY(18px) scale(.985);transition:opacity .55s var(--motion-ease),transform .55s var(--motion-ease)}
@@ -97,7 +89,11 @@ button{transition:filter .2s,box-shadow .2s,transform .15s}button:active:not(:di
 }
 html.neural-effects-ready{animation:heroNeuralCycle 4s linear infinite}
 .neural-field,.neural-sparks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-.neural-field{z-index:1}
+.neural-field{z-index:1;transition:opacity .4s ease}
+html.reading-mode{animation-play-state:paused}
+.reading-mode .neural-field{opacity:.17}
+.reading-mode .neural-sparks,.reading-mode .cursor-halo{visibility:hidden}
+
 .neural-sparks{z-index:1000}
 .aurora::before{
   content:"";position:absolute;inset:0;pointer-events:none;
@@ -435,7 +431,24 @@ if (brainImg.complete) {
   if (brainImg.naturalWidth) showBrainArtwork();
   else if (brainImg.currentSrc) recoverBrainArtwork();
 }
+if ('IntersectionObserver' in window) {
+  const inReadingArea = new Set();
+  const readingObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) inReadingArea.add(entry.target);
+      else inReadingArea.delete(entry.target);
+    }
+    const reading = inReadingArea.size > 0;
+    const root = document.documentElement;
+    if (reading !== root.classList.contains('reading-mode')) {
+      root.classList.toggle('reading-mode', reading);
+      document.dispatchEvent(new Event('researchvision:reading'));
+    }
+  }, {rootMargin:'-12% 0px -35% 0px'});
+  readingObserver.observe(document.getElementById('paperPreview'));
+  readingObserver.observe(document.getElementById('player'));
+}
 </script>
-<script src="neural-effects.js?v=4" defer></script>
-<script src="neural-audio.js?v=2" defer></script>
+<script src="neural-effects.js?v=5" defer></script>
+<script src="neural-audio.js?v=3" defer></script>
 </html>

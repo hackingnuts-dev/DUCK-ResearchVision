@@ -11,16 +11,11 @@
   if (!background || !foreground) return;
 
   const stage = document.querySelector('.brain-stage');
-  const waves = [];
   const particles = [];
   const bolts = [];
   const brainSignals = [];
-  const bandRipples = [];
   const pointerTrail = [];
   let lastPointerRing = -Infinity;
-  const bandStrokes = [[34, .08], [13, .16], [3, .44], [1, .80]];
-  const cursor = {x: 0, y: 0, targetX: 0, targetY: 0, presence: 0, active: false};
-  let previousFrame;
   let nodes = [];
   let connections = [];
   let width, height, tick, cycle, lastMove = 0, lastX = -100, lastY = -100;
@@ -45,17 +40,21 @@
       x: (index % columns + .15 + Math.random() * .7) * width / columns,
       y: (Math.floor(index / columns) + .15 + Math.random() * .7) * height / rows,
       phase: Math.random() * Math.PI * 2,
-      size: 1.1 + Math.random() * 1.5
+      size: 1.4 + Math.random() * 2.3,
+      firedAt: -Infinity, glow: 0
     }));
     connections = nodes.flatMap((node, index) => nodes.slice(index + 1)
       .filter(other => distance(node, other) < spacing * 1.42)
-      .map(other => ({from: node, to: other, phase: Math.random()})));
+      .map(other => ({from: node, to: other, phase: Math.random(), bend: (Math.random() - .5) * 65})));
   }
 
-  function ring(x, y, now, powerful = false) {
-    if (waves.length >= 16) waves.shift();
-    waves.push({x, y, at: now, life: powerful ? 1150 : 820,
-      radius: powerful ? Math.hypot(width, height) : 142, powerful});
+  function excite(point, now, burst = false) {
+    const reach = burst ? clamp(width * .48, 220, 590) : 138;
+    for (const node of nodes) {
+      const gap = distance(point, node);
+      if (gap > reach || (!burst && now - node.firedAt < 250)) continue;
+      node.firedAt = now + (burst ? gap * 1.45 : 0);
+    }
   }
 
   function spark(x, y, now, count, speed) {
@@ -123,7 +122,6 @@
     const origin = {x: clamp(box.left + box.width / 2, 0, width),
       y: clamp(box.top + box.height / 2, 0, height)};
     const now = performance.now();
-    ring(origin.x, origin.y, now, true);
     spark(origin.x, origin.y, now, 40, 215);
     const distributed = [
       {x: width * .14, y: height * .2}, {x: width * .84, y: height * .24},
@@ -135,88 +133,8 @@
     dispatchBrainSignal(origin, now);
   }
 
-  function rippleBands(event) {
-    if (!tick || !event.isTrusted || document.fullscreenElement) return;
-    const box = event.target.getBoundingClientRect();
-    if (bandRipples.length === 4) bandRipples.shift();
-    bandRipples.push({
-      x: event.detail ? event.clientX : box.left + box.width / 2,
-      y: event.detail ? event.clientY : box.top + box.height / 2,
-      at: performance.now(),
-    });
-  }
-
-  function drawBands(now, phase, hue) {
-    const elapsed = previousFrame === undefined ? 16 : Math.min(48, now - previousFrame);
-    previousFrame = now;
-    const ease = 1 - Math.exp(-elapsed / 83);
-    cursor.x += (cursor.targetX - cursor.x) * ease;
-    cursor.y += (cursor.targetY - cursor.y) * ease;
-    cursor.presence += ((cursor.active ? 1 : 0) - cursor.presence) * ease;
-    while (bandRipples.length && now - bandRipples[0].at > 1200) bandRipples.shift();
-
-    const steps = clamp(Math.ceil(width / 24), 26, 84);
-    const span = clamp(width * .15, 105, 230);
-    const amplitude = clamp(height * .12, 38, 105);
-    const palette = background.createLinearGradient(0, height * .15, width, height * .85);
-    palette.addColorStop(0, color(hue, .14, 65));
-    palette.addColorStop(.28, color(hue + 19, .68, 78));
-    palette.addColorStop(.53, color(hue + 40, .84, 88));
-    palette.addColorStop(.72, color(hue + 69, .57, 75));
-    palette.addColorStop(1, color(hue + 88, .13, 67));
-
-    const reach = Math.hypot(width, height) * .78;
-    for (const ripple of bandRipples) {
-      const age = (now - ripple.at) / 1200;
-      ripple.radius = age * reach;
-      ripple.strength = (1 - age) * amplitude * .82;
-    }
-    background.save();
-    background.strokeStyle = palette;
-    background.lineCap = 'round';
-    background.lineJoin = 'round';
-    for (let band = 0; band < 4; band++) {
-      const base = height * (.23 + band * .185);
-      const phaseOffset = band * .83 + phase * Math.PI * 2;
-      background.beginPath();
-      for (let sample = 0; sample <= steps; sample++) {
-        const fraction = sample / steps;
-        const x = fraction * width;
-        let y = base + Math.sin(fraction * 5 + phaseOffset) * amplitude * .60
-          + Math.sin(fraction * 9 - phaseOffset) * amplitude * .23;
-        const dx = (x - cursor.x) / span;
-        const dy = (y - cursor.y) / (amplitude * 2);
-        if (cursor.presence > .001 && Math.abs(dx) < 2.4 && Math.abs(dy) < 2) {
-          const direction = clamp(dy * 2.7 + (band % 2 ? .33 : -.33), -1, 1);
-          y += direction * amplitude * 1.5 * cursor.presence * Math.exp(-dx * dx * 2 - dy * dy);
-        }
-        for (const ripple of bandRipples) {
-          const edge = (Math.hypot(x - ripple.x, y - ripple.y) - ripple.radius) / 85;
-          if (Math.abs(edge) < 2.4) {
-            y += Math.sin(edge * 3.4) * Math.exp(-edge * edge) * ripple.strength;
-          }
-        }
-        if (sample === 0) background.moveTo(x, y);
-        else background.lineTo(x, y);
-      }
-      for (const [size, opacity] of bandStrokes) {
-        background.lineWidth = size;
-        background.globalAlpha = opacity;
-        background.stroke();
-      }
-    }
-    background.restore();
-  }
-
   function tracePointer(event) {
     if (!tick || event.pointerType === 'touch') return;
-    if (!cursor.active && cursor.presence < .01) {
-      cursor.x = event.clientX;
-      cursor.y = event.clientY;
-    }
-    cursor.targetX = event.clientX;
-    cursor.targetY = event.clientY;
-    cursor.active = true;
     const now = performance.now();
     const point = {x: event.clientX, y: event.clientY};
     if (now - lastMove < 50 || Math.hypot(point.x - lastX, point.y - lastY) < 16) return;
@@ -227,7 +145,7 @@
     pointerTrail.push({...point, at: now});
     if (now - lastPointerRing < 190) return;
     lastPointerRing = now;
-    ring(point.x, point.y, now);
+    excite(point, now);
     spark(point.x, point.y, now, 3, 64);
     const nearest = nodes.reduce((best, node) => distance(node, point) < distance(best, point) ? node : best);
     if (distance(nearest, point) < 150) bolt(point, nearest, now, 270);
@@ -261,39 +179,57 @@
     const hue = 198 + hueShift;
     background.clearRect(0, 0, width, height);
     foreground.clearRect(0, 0, width, height);
-    drawBands(now, phase, hue);
     drawPointerTrail(now, hue);
 
     for (const node of nodes) {
-      node.px = node.x + Math.sin(now / 1600 + node.phase) * 6;
-      node.py = node.y + Math.cos(now / 1820 + node.phase) * 6;
+      node.px = node.x + Math.sin(now / 1900 + node.phase) * 5;
+      node.py = node.y + Math.cos(now / 2100 + node.phase) * 5;
+      const age = (now - node.firedAt) / 740;
+      node.glow = age >= 0 && age < 1 ? (1 - age) ** 2 : 0;
     }
-    background.lineWidth = .75;
-    for (const {from, to, phase: offset} of connections) {
-      background.strokeStyle = color(hue + 28, .16);
+    for (const {from, to, phase: offset, bend} of connections) {
+      const cx = (from.px + to.px) / 2 + bend;
+      const cy = (from.py + to.py) / 2 - bend;
+      const strength = Math.max(from.glow, to.glow);
+      background.lineWidth = .65 + strength;
+      background.strokeStyle = color(hue + 28, .105 + strength * .48);
       background.beginPath();
       background.moveTo(from.px, from.py);
-      background.lineTo(to.px, to.py);
+      background.quadraticCurveTo(cx, cy, to.px, to.py);
       background.stroke();
       const signal = (phase + offset) % 1;
-      if (signal > .78) continue;
-      const along = signal / .78;
-      const endX = from.px + (to.px - from.px) * along;
-      const endY = from.py + (to.py - from.py) * along;
-      background.fillStyle = color(hue + offset * 49, .47, 81);
+      if (signal > .48 && strength < .08) continue;
+      const along = strength > .08 ? (now / 660 + offset) % 1 : signal / .48;
+      const remaining = 1 - along;
+      const dotX = remaining ** 2 * from.px + 2 * remaining * along * cx + along ** 2 * to.px;
+      const dotY = remaining ** 2 * from.py + 2 * remaining * along * cy + along ** 2 * to.py;
+      background.fillStyle = color(hue + offset * 56, .30 + strength * .59, 84);
       background.beginPath();
-      background.arc(endX, endY, 1.55, 0, Math.PI * 2);
+      background.arc(dotX, dotY, 1.25 + strength * 1.8, 0, Math.PI * 2);
       background.fill();
     }
     for (const node of nodes) {
-      let energy = .27 + .17 * Math.sin(phase * Math.PI * 2 + node.phase);
-      for (const wave of waves) {
-        const elapsed = (now - wave.at) / wave.life;
-        const edge = wave.radius * elapsed;
-        const delta = Math.abs(distance(node, wave) - edge);
-        if (elapsed < 1 && delta < 35) energy += (1 - delta / 35) * (1 - elapsed) * .85;
+      const tone = hue + node.phase * 7;
+      const energy = .30 + .14 * Math.sin(phase * Math.PI * 2 + node.phase) + node.glow * .53;
+      if (node.size > 2.9 || node.glow > .2) {
+        background.strokeStyle = color(tone, .17 + node.glow * .50);
+        background.lineWidth = .75;
+        background.beginPath();
+        for (let arm = 0; arm < 3; arm++) {
+          const angle = node.phase + arm * Math.PI * 2 / 3;
+          const length = node.size * 3 + node.glow * 7;
+          const x = node.px + Math.cos(angle) * length;
+          const y = node.py + Math.sin(angle) * length;
+          background.moveTo(node.px, node.py);
+          background.quadraticCurveTo((node.px + x) / 2 - 4, (node.py + y) / 2 + 3, x, y);
+        }
+        background.stroke();
       }
-      background.fillStyle = color(hue + node.phase * 7, clamp(energy, .13, .93));
+      background.fillStyle = color(tone, energy * .21);
+      background.beginPath();
+      background.arc(node.px, node.py, node.size * 2.9, 0, Math.PI * 2);
+      background.fill();
+      background.fillStyle = color(tone, energy, 82);
       background.beginPath();
       background.arc(node.px, node.py, node.size, 0, Math.PI * 2);
       background.fill();
@@ -314,7 +250,7 @@
         brainSignals.splice(index, 1);
         chargeBrain();
         spark(signal.target.x, signal.target.y, now, 48, signal.arrivalSpread);
-        ring(signal.target.x, signal.target.y, now);
+        excite(signal.target, now, true);
         continue;
       }
       if (progress < 0) continue;
@@ -346,24 +282,6 @@
       foreground.fillStyle = '#f3ffff';
       foreground.fill();
     }
-    drawLive(waves, (wave, age) => {
-      const fade = (1 - age) ** 1.6;
-      foreground.beginPath();
-      foreground.arc(wave.x, wave.y, 5 + age * wave.radius, 0, Math.PI * 2);
-      foreground.lineWidth = wave.powerful ? 8 : 5;
-      foreground.strokeStyle = color(hue + 20, fade * .2);
-      foreground.stroke();
-      foreground.lineWidth = wave.powerful ? 2.8 : 2.1;
-      foreground.strokeStyle = color(hue + 20, fade * .84, 78);
-      foreground.stroke();
-      if (!wave.powerful) {
-        foreground.beginPath();
-        foreground.arc(wave.x, wave.y, 4 + age * wave.radius * .7, 0, Math.PI * 2);
-        foreground.lineWidth = 1.1;
-        foreground.strokeStyle = color(hue + 46, fade * .5, 82);
-        foreground.stroke();
-      }
-    });
     drawLive(bolts, (signal, age) => {
       const [start, ...points] = signal.points;
       foreground.strokeStyle = color(hue + 27, (1 - age) * .90, 84);
@@ -394,12 +312,9 @@
   function syncMotion() {
     cancelAnimationFrame(tick);
     tick = 0;
-    waves.length = particles.length = bolts.length = brainSignals.length = 0;
-    bandRipples.length = pointerTrail.length = 0;
+    particles.length = bolts.length = brainSignals.length = 0;
+    pointerTrail.length = 0;
     lastPointerRing = -Infinity;
-    cursor.active = false;
-    cursor.presence = 0;
-    previousFrame = undefined;
     clearTimeout(chargeTimer);
     stage.classList.remove('neural-hit');
     root.classList.toggle('neural-effects-ready', !preference.matches);
@@ -408,26 +323,41 @@
       overlay.remove();
       return;
     }
-    document.querySelector('.aurora').prepend(field);
-    moveOverlay();
+    if (!field.isConnected) {
+      document.querySelector('.aurora').prepend(field);
+      moveOverlay();
+    }
+    if (root.classList.contains('reading-mode')) {
+      foreground.clearRect(0, 0, width, height);
+      return;
+    }
+    resize();
     cycle = root.getAnimations().find(animation => animation.animationName === 'heroNeuralCycle');
     tick = requestAnimationFrame(paint);
   }
 
   document.addEventListener('click', event => {
     if (!event.isTrusted) return;
-    rippleBands(event);
+    if (tick) {
+      const box = event.target.getBoundingClientRect();
+      const point = event.detail ? {x:event.clientX,y:event.clientY} :
+        {x:box.left+box.width/2,y:box.top+box.height/2};
+      excite(point, performance.now(), true);
+    }
     const button = event.target.closest?.('button, [role="button"], input[type="button"], input[type="submit"]');
     if (button && !button.disabled && button.getAttribute('aria-disabled') !== 'true') strike(button);
   }, true);
   document.addEventListener('change', event => {
-    if (event.target.matches('select')) strike(event.target);
+    if (event.target.matches('select') && tick) {
+      const box = event.target.getBoundingClientRect();
+      excite({x:box.left+box.width/2,y:box.top+box.height/2}, performance.now(), true);
+      strike(event.target);
+    }
   }, true);
   document.addEventListener('pointermove', tracePointer, {passive: true});
-  root.addEventListener('pointerleave', () => { cursor.active = false; });
-  addEventListener('blur', () => { cursor.active = false; });
   addEventListener('resize', () => {if (tick) resize()}, {passive: true});
   document.addEventListener('fullscreenchange', () => {if (tick) moveOverlay()});
   preference.addEventListener('change', syncMotion);
+  document.addEventListener('researchvision:reading', syncMotion);
   syncMotion();
 })();
