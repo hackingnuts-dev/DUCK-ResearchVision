@@ -92,7 +92,7 @@ button{transition:filter .2s,box-shadow .2s,transform .15s}button:active:not(:di
 .hero[data-brain-state="animated"] .hero-copy h1 span:last-child{
   background-image:linear-gradient(100deg,#a9dfff calc(var(--neural-sweep) - 18%),var(--signal) var(--neural-sweep),#fff calc(var(--neural-sweep) + 4%),#e7b9ff calc(var(--neural-sweep) + 17%));
 }
-.hero-signals{display:none;position:absolute;inset:0 0 0 -4%;width:108%;height:100%;overflow:visible;pointer-events:none;z-index:-1;color:hsl(calc(198deg + var(--neural-hue)) 100% 76%)}
+.hero-signals{display:none;position:absolute;inset:0 0 0 -4%;width:108%;height:100%;overflow:visible;pointer-events:none;z-index:-1;background:none;color:hsl(calc(198deg + var(--neural-hue)) 100% 76%)}
 .hero[data-brain-state="animated"] .hero-signals{display:block}
 .hero-traces,.hero-pulses{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .hero-traces{opacity:.24}
@@ -251,7 +251,7 @@ const brainFallback = document.getElementById('brainFallback');
 const neuralHero = brainPic.closest('.hero');
 function showBrainArtwork() {
   brainPic.hidden = false;
-  brainFallback.hidden = true;
+  brainFallback.setAttribute('hidden', '');
   neuralHero.dataset.brainState = !reduceMotion.matches && animatedSource.isConnected
     ? 'animated' : 'static';
 }
@@ -261,7 +261,7 @@ function recoverBrainArtwork() {
     animatedSource.remove();
   } else {
     brainPic.hidden = true;
-    brainFallback.hidden = false;
+    brainFallback.removeAttribute('hidden');
   }
 }
 brainImg.addEventListener('load', showBrainArtwork);
