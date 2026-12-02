@@ -7,14 +7,29 @@
   const settingsKey = 'researchvision-interaction-sound';
   let enabled = true;
   try { enabled = localStorage.getItem(settingsKey) !== 'off'; } catch {}
-  let context, master, noise;
+  let context, master, noise, hum, buzz;
+  const root = document.documentElement;
+  const narration = document.getElementById('play');
   let pointer = null, lastMotion = -Infinity, lastClick = null;
   const tone = {
-    click: {start: 950, end: 325, life: .095, gain: .20, grit: .13},
-    move: {start: 1300, end: 790, life: .035, gain: .068, grit: .032},
-    drag: {start: 250, end: 515, life: .075, gain: .106, grit: .073},
-    select: {start: 440, end: 880, life: .13, gain: .17, grit: .072},
+    click: {start:180, end:87, life:.105, gain:.185, grit:.15, band:2300, flutter:34},
+    move: {start:148, end:126, life:.09, gain:.062, grit:.026, band:1450, flutter:42},
+    drag: {start:102, end:113, life:.19, gain:.115, grit:.05, band:1080, flutter:27},
+    select: {start:142, end:245, life:.17, gain:.138, grit:.06, band:1800, flutter:38},
   };
+
+  function quiet() {
+    return root.classList.contains('reading-mode') || narration.getAttribute('aria-pressed') === 'true';
+  }
+
+  function applyLevel() {
+    if (!master) return;
+    master.gain.setTargetAtTime(enabled && !quiet() ? volume : 0, context.currentTime, .012);
+  }
+
+  function spectrum(harmonics) {
+    return context.createPeriodicWave(new Float32Array(harmonics.length), new Float32Array(harmonics));
+  }
 
   function showSetting() {
     toggle.setAttribute('aria-pressed', String(enabled));
@@ -26,9 +41,11 @@
     if (!context) {
       try { context = new Audio(); } catch { return; }
       master = context.createGain();
-      master.gain.value = volume;
+      master.gain.value = quiet() ? 0 : volume;
       master.connect(context.destination);
-      noise = context.createBuffer(1, Math.ceil(context.sampleRate * .14), context.sampleRate);
+      hum = spectrum([0, 1, .46, .22, .10, .05, .03]);
+      buzz = spectrum([0, .47, .73, .57, .36, .25, .11, .095, .05]);
+      noise = context.createBuffer(1, Math.ceil(context.sampleRate * .22), context.sampleRate);
       const samples = noise.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
     }
@@ -36,21 +53,23 @@
   }
 
   function sound(kind, strength = 1) {
-    if (!enabled || context?.state !== 'running' || document.documentElement.classList.contains('reading-mode')) return;
-    if (document.getElementById('play').getAttribute('aria-pressed') === 'true' || window.speechSynthesis?.speaking) {
-      return;
-    }
-    const {start, end, life, gain, grit} = tone[kind];
+    if (!enabled || context?.state !== 'running' || quiet() || window.speechSynthesis?.speaking) return;
+    const {start, end, life, gain, grit, band, flutter} = tone[kind];
     const now = context.currentTime;
-    const pitch = kind === 'select' ? 1 : .94 + Math.random() * .12;
+    const pitch = kind === 'select' ? 1 : .96 + Math.random() * .08;
     const oscillator = context.createOscillator();
     const envelope = context.createGain();
-    oscillator.type = kind === 'click' ? 'triangle' : 'sine';
+    oscillator.setPeriodicWave(kind === 'drag' ? hum : buzz);
     oscillator.frequency.setValueAtTime(start * pitch, now);
     oscillator.frequency.exponentialRampToValueAtTime(end * pitch, now + life);
-    envelope.gain.setValueAtTime(.001, now);
-    envelope.gain.linearRampToValueAtTime(gain * strength, now + .006);
-    envelope.gain.exponentialRampToValueAtTime(.001, now + life);
+    const contour = Float32Array.from({length:64}, (_, index) => {
+      const fraction = index / 63;
+      const attack = Math.min(1, fraction * (kind === 'click' ? 18 : 7));
+      const release = (1 - fraction) ** (kind === 'click' ? 2.3 : .85);
+      const pulses = .78 + .22 * Math.sin(2 * Math.PI * flutter * fraction * life);
+      return gain * strength * attack * release * pulses;
+    });
+    envelope.gain.setValueCurveAtTime(contour, now, life);
     oscillator.connect(envelope).connect(master);
     oscillator.start(now);
     oscillator.stop(now + life + .015);
@@ -61,10 +80,10 @@
     const texture = context.createGain();
     crackle.buffer = noise;
     filter.type = 'bandpass';
-    filter.frequency.value = kind === 'drag' ? 980 : 2800;
+    filter.frequency.value = band;
     filter.Q.value = 1.2;
     texture.gain.setValueAtTime(grit * strength, now);
-    texture.gain.exponentialRampToValueAtTime(.001, now + life);
+    texture.gain.exponentialRampToValueAtTime(.001, now + Math.min(life, kind === 'click' ? .045 : .13));
     crackle.connect(filter).connect(texture).connect(master);
     crackle.start(now);
     crackle.stop(now + life);
@@ -79,14 +98,14 @@
 
   showSetting();
   toggle.hidden = false;
+  document.addEventListener('researchvision:reading', applyLevel);
+  new MutationObserver(applyLevel).observe(narration, {attributes:true,attributeFilter:['aria-pressed']});
   toggle.addEventListener('click', () => {
     enabled = !enabled;
     try { localStorage.setItem(settingsKey, enabled ? 'on' : 'off'); } catch {}
     showSetting();
-    if (enabled) {
-      if (master) master.gain.setTargetAtTime(volume, context.currentTime, .015);
-      activated('select');
-    } else if (master) master.gain.setTargetAtTime(0, context.currentTime, .015);
+    applyLevel();
+    if (enabled) activated('select');
   });
 
   document.addEventListener('pointerdown', event => {
@@ -112,7 +131,7 @@
     if (!pointer) { pointer = next; return; }
     const distance = Math.hypot(next.x - pointer.x, next.y - pointer.y);
     const dragging = Boolean(event.buttons & 1);
-    if (distance < (dragging ? 12 : 45) || now - lastMotion < (dragging ? 95 : 180)) return;
+    if (distance < (dragging ? 12 : 45) || now - lastMotion < (dragging ? 155 : 180)) return;
     pointer = next;
     lastMotion = now;
     if (lastClick !== null && now - lastClick < 130) return;
