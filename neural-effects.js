@@ -15,6 +15,10 @@
   const particles = [];
   const bolts = [];
   const brainSignals = [];
+  const bandRipples = [];
+  const bandStrokes = [[21, .11], [9, .22], [2, .76]];
+  const cursor = {x: 0, y: 0, targetX: 0, targetY: 0, presence: 0, active: false};
+  let previousFrame;
   let nodes = [];
   let connections = [];
   let width, height, tick, cycle, lastMove = 0, lastX = -100, lastY = -100;
@@ -130,8 +134,87 @@
     dispatchBrainSignal(origin, now);
   }
 
+  function rippleBands(event) {
+    if (!tick || !event.isTrusted || document.fullscreenElement) return;
+    const box = event.target.getBoundingClientRect();
+    if (bandRipples.length === 4) bandRipples.shift();
+    bandRipples.push({
+      x: event.detail ? event.clientX : box.left + box.width / 2,
+      y: event.detail ? event.clientY : box.top + box.height / 2,
+      at: performance.now(),
+    });
+  }
+
+  function drawBands(now, phase, hue) {
+    const elapsed = previousFrame === undefined ? 16 : Math.min(48, now - previousFrame);
+    previousFrame = now;
+    const ease = 1 - Math.exp(-elapsed / 83);
+    cursor.x += (cursor.targetX - cursor.x) * ease;
+    cursor.y += (cursor.targetY - cursor.y) * ease;
+    cursor.presence += ((cursor.active ? 1 : 0) - cursor.presence) * ease;
+    while (bandRipples.length && now - bandRipples[0].at > 1200) bandRipples.shift();
+
+    const steps = clamp(Math.ceil(width / 24), 26, 84);
+    const span = clamp(width * .15, 105, 230);
+    const amplitude = clamp(height * .12, 38, 105);
+    const palette = background.createLinearGradient(0, height * .15, width, height * .85);
+    palette.addColorStop(0, color(hue, .14, 65));
+    palette.addColorStop(.38, color(hue + 24, .62, 77));
+    palette.addColorStop(.68, color(hue + 60, .53, 76));
+    palette.addColorStop(1, color(hue + 88, .13, 67));
+
+    const reach = Math.hypot(width, height) * .78;
+    for (const ripple of bandRipples) {
+      const age = (now - ripple.at) / 1200;
+      ripple.radius = age * reach;
+      ripple.strength = (1 - age) * amplitude * .82;
+    }
+    background.save();
+    background.strokeStyle = palette;
+    background.lineCap = 'round';
+    background.lineJoin = 'round';
+    for (let band = 0; band < 4; band++) {
+      const base = height * (.23 + band * .185);
+      const phaseOffset = band * .83 + phase * Math.PI * 2;
+      background.beginPath();
+      for (let sample = 0; sample <= steps; sample++) {
+        const fraction = sample / steps;
+        const x = fraction * width;
+        let y = base + Math.sin(fraction * 5 + phaseOffset) * amplitude * .60
+          + Math.sin(fraction * 9 - phaseOffset) * amplitude * .23;
+        const dx = (x - cursor.x) / span;
+        const dy = (y - cursor.y) / (amplitude * 2);
+        if (cursor.presence > .001 && Math.abs(dx) < 2.4 && Math.abs(dy) < 2) {
+          const direction = clamp(dy * 2.7 + (band % 2 ? .33 : -.33), -1, 1);
+          y += direction * amplitude * 1.5 * cursor.presence * Math.exp(-dx * dx * 2 - dy * dy);
+        }
+        for (const ripple of bandRipples) {
+          const edge = (Math.hypot(x - ripple.x, y - ripple.y) - ripple.radius) / 85;
+          if (Math.abs(edge) < 2.4) {
+            y += Math.sin(edge * 3.4) * Math.exp(-edge * edge) * ripple.strength;
+          }
+        }
+        if (sample === 0) background.moveTo(x, y);
+        else background.lineTo(x, y);
+      }
+      for (const [size, opacity] of bandStrokes) {
+        background.lineWidth = size;
+        background.globalAlpha = opacity;
+        background.stroke();
+      }
+    }
+    background.restore();
+  }
+
   function tracePointer(event) {
     if (!tick || event.pointerType === 'touch') return;
+    if (!cursor.active && cursor.presence < .01) {
+      cursor.x = event.clientX;
+      cursor.y = event.clientY;
+    }
+    cursor.targetX = event.clientX;
+    cursor.targetY = event.clientY;
+    cursor.active = true;
     const now = performance.now();
     const point = {x: event.clientX, y: event.clientY};
     if (now - lastMove < 50 || Math.hypot(point.x - lastX, point.y - lastY) < 16) return;
@@ -151,6 +234,7 @@
     const hue = 198 + hueShift;
     background.clearRect(0, 0, width, height);
     foreground.clearRect(0, 0, width, height);
+    drawBands(now, phase, hue);
 
     for (const node of nodes) {
       node.px = node.x + Math.sin(now / 1600 + node.phase) * 6;
@@ -283,6 +367,10 @@
     cancelAnimationFrame(tick);
     tick = 0;
     waves.length = particles.length = bolts.length = brainSignals.length = 0;
+    bandRipples.length = 0;
+    cursor.active = false;
+    cursor.presence = 0;
+    previousFrame = undefined;
     clearTimeout(chargeTimer);
     stage.classList.remove('neural-hit');
     root.classList.toggle('neural-effects-ready', !preference.matches);
@@ -299,6 +387,7 @@
 
   document.addEventListener('click', event => {
     if (!event.isTrusted) return;
+    rippleBands(event);
     const button = event.target.closest?.('button, [role="button"], input[type="button"], input[type="submit"]');
     if (button && !button.disabled && button.getAttribute('aria-disabled') !== 'true') strike(button);
   }, true);
@@ -306,6 +395,8 @@
     if (event.target.matches('select')) strike(event.target);
   }, true);
   document.addEventListener('pointermove', tracePointer, {passive: true});
+  root.addEventListener('pointerleave', () => { cursor.active = false; });
+  addEventListener('blur', () => { cursor.active = false; });
   addEventListener('resize', () => {if (tick) resize()}, {passive: true});
   document.addEventListener('fullscreenchange', () => {if (tick) moveOverlay()});
   preference.addEventListener('change', syncMotion);

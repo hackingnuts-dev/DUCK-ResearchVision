@@ -3,16 +3,17 @@
   const toggle = document.getElementById('siteSound');
   if (!Audio || !toggle) return;
 
+  const volume = .68;
   const settingsKey = 'researchvision-interaction-sound';
   let enabled = true;
   try { enabled = localStorage.getItem(settingsKey) !== 'off'; } catch {}
   let context, master, noise;
   let pointer = null, lastMotion = -Infinity, lastClick = null;
   const tone = {
-    click: {start: 950, end: 325, life: .095, gain: .12, grit: .075},
-    move: {start: 1300, end: 790, life: .035, gain: .025, grit: .015},
-    drag: {start: 250, end: 515, life: .075, gain: .065, grit: .045},
-    select: {start: 440, end: 880, life: .13, gain: .11, grit: .038},
+    click: {start: 950, end: 325, life: .095, gain: .20, grit: .13},
+    move: {start: 1300, end: 790, life: .035, gain: .068, grit: .032},
+    drag: {start: 250, end: 515, life: .075, gain: .106, grit: .073},
+    select: {start: 440, end: 880, life: .13, gain: .17, grit: .072},
   };
 
   function showSetting() {
@@ -25,7 +26,7 @@
     if (!context) {
       try { context = new Audio(); } catch { return; }
       master = context.createGain();
-      master.gain.value = .38;
+      master.gain.value = volume;
       master.connect(context.destination);
       noise = context.createBuffer(1, Math.ceil(context.sampleRate * .14), context.sampleRate);
       const samples = noise.getChannelData(0);
@@ -83,7 +84,7 @@
     try { localStorage.setItem(settingsKey, enabled ? 'on' : 'off'); } catch {}
     showSetting();
     if (enabled) {
-      if (master) master.gain.setTargetAtTime(.38, context.currentTime, .015);
+      if (master) master.gain.setTargetAtTime(volume, context.currentTime, .015);
       activated('select');
     } else if (master) master.gain.setTargetAtTime(0, context.currentTime, .015);
   });
@@ -115,6 +116,6 @@
     pointer = next;
     lastMotion = now;
     if (lastClick !== null && now - lastClick < 130) return;
-    sound(dragging ? 'drag' : 'move', dragging ? 1 : Math.min(1.25, distance / 85));
+    sound(dragging ? 'drag' : 'move', dragging ? 1 : Math.max(.75, Math.min(1.2, distance / 65)));
   }, {passive:true});
 })();

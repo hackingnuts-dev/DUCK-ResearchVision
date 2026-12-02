@@ -36,11 +36,7 @@ body{background:#0a1026}.aurora{background:radial-gradient(ellipse at 12% 4%,#16
     radial-gradient(ellipse 68% 48% at 58% -13%,transparent 64%,#9c91ff1c 72%,#b1a9ff2c 76%,#e4aaff10 83%,transparent 93%);
   transform:translate3d(-2%,-1%,0) rotate(-11deg);
 }
-.neural-effects-ready .aurora::after{animation:neuralDrift 13s ease-in-out infinite alternate}
-@keyframes neuralDrift{
-  to{transform:translate3d(3%,2%,0) rotate(-11deg);opacity:.66}
-}
-@media(prefers-reduced-motion:reduce){.neural-effects-ready .aurora::after{animation:none}}
+.neural-effects-ready .aurora::after{opacity:.28}
 .search-glass{background:linear-gradient(130deg,#263b62e8,#26203ce8);border:1px solid #d1cfff30;box-shadow:0 16px 50px #03091e66,inset 0 1px 0 #ffffff18}
 @supports(backdrop-filter:blur(8px)){.search-glass{backdrop-filter:blur(8px)}}
 .motion-enabled [data-reveal]{opacity:0;transform:translateY(18px) scale(.985);transition:opacity .55s var(--motion-ease),transform .55s var(--motion-ease)}
@@ -435,6 +431,6 @@ if (brainImg.complete) {
   else if (brainImg.currentSrc) recoverBrainArtwork();
 }
 </script>
-<script src="neural-effects.js?v=2" defer></script>
-<script src="neural-audio.js" defer></script>
+<script src="neural-effects.js?v=3" defer></script>
+<script src="neural-audio.js?v=2" defer></script>
 </html>
